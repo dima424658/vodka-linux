@@ -44,6 +44,8 @@ printf '%s\n' "$PWD" "$WINEDLLOVERRIDES" "$LARP_DATA_DIR" "$LARP_CACHE_DIR" \
     "$LARP_SHADER_REPLACE" "${PRESSURE_VESSEL_FILESYSTEMS_RW:-}" "${PROTONPATH:-}" "$WINEPREFIX" > "$RECORD.env"
 printf '%s\n' "${LARP_FSR_PATH:-}" "${LARP_DLSS_PATH:-}" "${LARP_MNK_BINDINGS:-}" > "$RECORD.paths"
 printf '%s\n' "${LARP_LOG_FILE:-}" > "$RECORD.log-path"
+printf '%s\n' "${__GL_SHADER_DISK_CACHE-unset}" "${__GL_SHADER_DISK_CACHE_SKIP_CLEANUP-unset}" \
+    "${__GL_SHADER_DISK_CACHE_SIZE-unset}" "$(ulimit -Sn 2>/dev/null || echo unknown)" > "$RECORD.limits"
 exit "${STATUS:-0}"
 STUB
 cp "$scratch/bin/umu-run" "$scratch/bin/wine"
@@ -301,6 +303,22 @@ cp "$RECORD.env" "$scratch/wine-play.env"
 bash "$run" --prepare fast "$game"
 check_prepare "$bin" "$game_dir" fast
 cmp "$scratch/wine-play.env" "$RECORD.env"
+
+# Plain Wine sets NVIDIA shader disk cache defaults while honoring user overrides (including empty).
+env -u __GL_SHADER_DISK_CACHE -u __GL_SHADER_DISK_CACHE_SKIP_CLEANUP -u __GL_SHADER_DISK_CACHE_SIZE \
+    bash "$run" --config
+mapfile -t wine_limits < "$RECORD.limits"
+[[ ${wine_limits[0]} == 1 && ${wine_limits[1]} == 1 && ${wine_limits[2]} == 10737418240 ]]
+__GL_SHADER_DISK_CACHE='' __GL_SHADER_DISK_CACHE_SIZE=4096 bash "$run" --config
+mapfile -t wine_override < "$RECORD.limits"
+[[ -z ${wine_override[0]} && ${wine_override[1]} == 1 && ${wine_override[2]} == 4096 ]]
+if (ulimit -Sn 1024 && bash "$run" --config) 2>/dev/null; then
+    hard_nofile=$(ulimit -Hn 2>/dev/null || echo 1024)
+    raised_nofile=$(sed -n '4p' "$RECORD.limits")
+    if [[ $hard_nofile == unlimited || $hard_nofile -gt 1024 ]]; then
+        [[ $raised_nofile -gt 1024 ]]
+    fi
+fi
 
 # The source helper must check prerequisites without installing a toolchain
 # or invoking Cargo. A real build must pass an absolute compiler path.

@@ -128,6 +128,25 @@ for key in LARP_FSR_PATH LARP_DLSS_PATH LARP_DLSS_INT8_DIR LARP_STREAMLINE_DIR L
     wine_path mapped "$path"
     export "$key=$mapped"
 done
+raise_nofile_limit() {
+    local soft hard target=1048576
+    soft=$(ulimit -Sn 2>/dev/null || true)
+    hard=$(ulimit -Hn 2>/dev/null || true)
+    [[ $soft =~ ^[0-9]+$ ]] || return 0
+    if [[ $hard == unlimited ]]; then
+        :
+    elif [[ $hard =~ ^[0-9]+$ ]]; then
+        if (( hard < target )); then
+            target=$hard
+        fi
+    else
+        return 0
+    fi
+    if (( soft < target )); then
+        ulimit -Sn "$target" 2>/dev/null || true
+    fi
+}
+
 export VKD3D_CONFIG=${VKD3D_CONFIG-pipeline_library_app_cache}
 if [[ $runner == proton ]]; then
     export STEAM_COMPAT_INSTALL_PATH=${STEAM_COMPAT_INSTALL_PATH:-$bin}
@@ -135,6 +154,11 @@ if [[ $runner == proton ]]; then
     if [[ -n $game_dir ]]; then expose_paths "$game_dir"; fi
 else
     export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}d3d12,d3d12core,dxgi=n"
+    # Proton configures NVIDIA's shader disk cache; plain Wine does not.
+    # Respect explicit user overrides (including empty values).
+    export __GL_SHADER_DISK_CACHE=${__GL_SHADER_DISK_CACHE-1}
+    export __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=${__GL_SHADER_DISK_CACHE_SKIP_CLEANUP-1}
+    export __GL_SHADER_DISK_CACHE_SIZE=${__GL_SHADER_DISK_CACHE_SIZE-10737418240}
 fi
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}d3dcompiler_47=n"
 # Pass a Windows path to avoid GE-Proton routing the CLI via a GUI shim
@@ -151,6 +175,7 @@ if ((print_env)); then
     printf '\n'
     exit 0
 fi
+raise_nofile_limit
 mkdir -p -- "$data" "$cache" "$WINEPREFIX"
 cd -- "$data"
 exec "${cmd[@]}"
