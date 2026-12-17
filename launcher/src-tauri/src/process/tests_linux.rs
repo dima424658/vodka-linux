@@ -325,7 +325,12 @@ fn setup_guards_both_installations_and_rejects_untrusted_fixes() {
 
 #[test]
 fn skips_mfg_unlocker_on_linux_when_frame_generation_is_pinned_off() {
-    isolated(fake_package, |root| {
+    fn package_with_inherited_unlocker(command: &mut Command, root: &Path) {
+        fake_package(command, root);
+        command.env("LARP_MFG_UNLOCKER", r"C:\mods\MFGUnlocker.dll");
+    }
+
+    isolated(package_with_inherited_unlocker, |root| {
         let base = root.join(".config/vodka");
         let mut c = Config::initial(&base);
         let dir = c.paths.larp_exe.parent().unwrap().to_owned();

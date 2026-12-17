@@ -338,11 +338,13 @@ pub(super) fn build(
     } else {
         None
     };
-    if let Some(mult) = xess_fg_mult {
+    if fg_pinned_off {
+        child.env_remove("LARP_MFG_UNLOCKER");
+    } else if let Some(mult) = xess_fg_mult {
         if kind == Kind::Play {
             child.env("LARP_XESS_FG", mult);
         }
-    } else if !fg_pinned_off {
+    } else {
         match resolve_mfg_unlocker(root, &paths.game_dir, launch, streamline_dir.is_some()) {
             Ok(Some(mfg)) => {
                 child.env("LARP_MFG_UNLOCKER", mfg);
